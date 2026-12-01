@@ -78,7 +78,8 @@ src/
     geo.js        geometry helpers (displace, paint, merge, tubes) and shader patches:
                   wind sway and procedural surface detail (bark, plates, veins, gills)
     math.js       seeded RNG, simplex noise, fbm
-    Audio.js      synthesised soundscape (WebAudio, no samples)
+    Audio.js      synthesised soundscape (WebAudio, no samples): one tuning, one
+                  reverb, voices placed in stereo at the things that make them
   world/
     Terrain.js    heightfield, pools, water shader
     Sky.js        orbit, eclipse, Oro + rings, lights, fog

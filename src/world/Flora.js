@@ -291,6 +291,7 @@ export class Flora {
       const L = this.lanterns[q.idx];
       if (L.evt === q.evt) continue;
       L.evt = q.evt; L.flare = Math.max(L.flare, q.amp);
+      this.ctx.events.emit('ripple', { pos: L, amp: q.amp, idx: L.idx });
       if (q.amp > 0.3) for (const n of L.nb) {
         const M = this.lanterns[n];
         if (M.evt !== q.evt) this.queue.push({ idx: n, at: this.clock + Math.hypot(L.x - M.x, L.z - M.z) / 4.5, amp: q.amp * 0.72, evt: q.evt });

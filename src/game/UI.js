@@ -167,7 +167,7 @@ export class UI {
     this.hintT -= dt;
     if (ctx.started) {
       if (input.hit('Tab') || input.hit('KeyC') || (this.codexOpen && input.hit('Escape'))) this.toggleCodex();
-      if (input.hit('KeyM')) { ctx.audio.muted = !ctx.audio.muted; if (ctx.audio.master) ctx.audio.master.gain.value = ctx.audio.muted ? 0 : 0.7; }
+      if (input.hit('KeyM')) { ctx.audio.muted = !ctx.audio.muted; if (ctx.audio.master) ctx.audio.master.gain.value = ctx.audio.muted ? 0 : 0.85; }
       sky.timeScale = !this.codexOpen && input.down('KeyT') ? 40 : 1;
     }
     // announce the sky's turning points once per orbit

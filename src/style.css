@@ -33,7 +33,7 @@ button:hover, button.on { background: rgba(160, 255, 235, 0.2); color: #fff; }
 .toast.out { opacity: 0; }
 @keyframes in { from { opacity: 0; transform: translateX(14px); } }
 
-#title { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto;
+#title { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto; padding: 16px;
   background: radial-gradient(ellipse at center, rgba(2, 8, 10, 0.35), rgba(2, 8, 10, 0.86)); }
 .card { width: min(560px, 90vw); }
 .card h1 { font-size: 64px; letter-spacing: 0.5em; margin: 0 0 12px; font-weight: 300; color: #fff; }
