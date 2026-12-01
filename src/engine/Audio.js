@@ -11,6 +11,8 @@ export class AudioSys {
     ev.on('flare', ({ pos }) => { const d = pos.distanceTo(ctx.player.pos); if (d < 40) this.ping(660 + Math.random() * 40, 1.2, 0.07 * (1 - d / 40), 'sine'); });
     ev.on('hunt', ({ pos }) => { const d = pos.distanceTo(ctx.player.pos); if (d < 130) this.rattle(0.12 * (1 - d / 130)); });
     ev.on('codex', (e) => { if (e.insights && e.insights.length) this.chord([0, 7, 12, 16, 19], 0.09); else if (e.fresh) this.chord([0, 7, 12], 0.06); });
+    ev.on('pulse', () => { this.ping(505, 0.9, 0.09, 'sine'); this.ping(1010, 0.5, 0.04, 'sine', 0.03); });
+    ev.on('grab', () => this.chord([0, 5], 0.05));
     ev.on('scan', ({ res }) => { if (!res.fresh.length) this.ping(180, 0.25, 0.06, 'triangle'); });
   }
 
@@ -34,6 +36,10 @@ export class AudioSys {
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
     [55, 82.5, 110.4].forEach((f) => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); });
     lp.connect(this.droneG).connect(this.master);
+    const th = ac.createBufferSource(); th.buffer = buf; th.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 0.6;
+    this.thrustG = ac.createGain(); this.thrustG.gain.value = 0;
+    th.connect(bp).connect(this.thrustG).connect(this.master); th.start();
     this.scanO = ac.createOscillator(); this.scanO.type = 'sine';
     this.scanG = ac.createGain(); this.scanG.gain.value = 0;
     this.scanO.connect(this.scanG).connect(this.master); this.scanO.start();
@@ -77,6 +83,7 @@ export class AudioSys {
     this.droneG.gain.value = 0.012 + s.glow * 0.03;
     this.scanG.gain.value += ((sc.scanning ? 0.035 : 0) - this.scanG.gain.value) * Math.min(dt * 20, 1);
     this.scanO.frequency.value = 420 + sc.progress * 520;
+    this.thrustG.gain.value += ((this.ctx.player.thrusting ? 0.5 : 0) - this.thrustG.gain.value) * Math.min(dt * 12, 1);
     this.next -= dt;
     if (this.next < 0) {       // sparse animal calls: bright chips by day, slow bell tones in the dark
       if (s.glow > 0.5) { this.next = 1.2 + Math.random() * 3.5; this.ping(196 * Math.pow(2, SCALE[Math.floor(Math.random() * SCALE.length)] / 12), 2.4, 0.03, 'sine'); }

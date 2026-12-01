@@ -57,7 +57,7 @@ export class Sky {
           void main() {
             vec3 d = normalize(vDir);
             float h = clamp(d.y, 0.0, 1.0);
-            vec3 col = mix(uHorizon, uZenith, pow(h, 0.42));
+            vec3 col = mix(uHorizon, uZenith, pow(h + 1e-4, 0.42));
             float sd = max(dot(d, uSunDir), 0.0);
             col += uSunColor * pow(sd, 5.0) * 0.22 * uHalo * (1.0 - h * 0.5);
             col += uSunColor * pow(sd, 90.0) * 0.55 * uHalo;
@@ -66,7 +66,7 @@ export class Sky {
             float ap = acos(clamp(dot(d, uPlanetDir), -1.0, 1.0));
             float clear = smoothstep(uPlanetR - 0.003, uPlanetR + 0.001, ap);
             col += uSunColor * disc * 14.0 * clear * uSunVis;
-            gl_FragColor = vec4(col, 1.0);
+            gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
           }`,
       }),
     );
@@ -104,7 +104,7 @@ export class Sky {
           uniform vec3 uSunDir; uniform float uDark, uEclipse, uTime;
           varying vec3 vN; varying vec3 vO; varying vec3 vV;
           void main() {
-            float lat = vO.y, lon = atan(vO.z, vO.x);
+            float lat = vO.y, lon = atan(vO.z, vO.x + 1e-5);
             float t = uTime * 0.004;
             float w = sin(lat * 9.0 + sin(lon * 3.0 + t * 3.0) * 0.25) * 0.5
                     + sin(lat * 23.0 + sin(lon * 5.0 - t * 5.0 + lat * 6.0) * 0.5) * 0.3
@@ -119,7 +119,7 @@ export class Sky {
             float ndl = dot(vN, uSunDir);
             float lit = smoothstep(-0.08, 0.30, ndl);
             vec3 v = normalize(vV);
-            float rim = pow(1.0 - max(dot(vN, v), 0.0), 2.5);
+            float rim = pow(clamp(1.0 - dot(vN, v), 0.0, 1.0), 2.5);
             vec3 col = band * lit * 1.15;
             col += vec3(0.50, 0.42, 0.34) * rim * lit * 0.5;                 // limb haze
             col += vec3(0.010, 0.014, 0.022) * uDark;                       // faint night side
@@ -127,7 +127,7 @@ export class Sky {
             float ring = pow(rim, 4.0) * uEclipse;
             col += vec3(3.2, 0.9, 0.35) * ring * 3.0;
             float alpha = clamp(max(lit, max(uDark, 0.16 + 0.25 * rim)) + ring, 0.0, 1.0);
-            gl_FragColor = vec4(col, alpha);
+            gl_FragColor = vec4(max(col, vec3(0.0)), alpha);
           }`,
       }),
     );

@@ -53,7 +53,7 @@ class Drifter {
     ctx.scene.add(this.group);
     this.pos = this.group.position; this.vel = new V3();
     this.grow = 1; this.gas = 1; this.state = 'cruise'; this.timer = rng() * 30; this.swarm = null;
-    this.target = new V3(); this.alt = 16 + rng() * 26; this.seed = rng() * 100;
+    this.target = new V3(); this.alt = 16 + rng() * 26; this.seed = rng() * 100; this.lure = 0; this.rider = false;
     const a = rng() * TAU, d = 20 + Math.sqrt(rng()) * 220;
     this.pos.set(Math.cos(a) * d, 0, Math.sin(a) * d);
     this.pos.y = ctx.terrain.height(this.pos.x, this.pos.z) + this.alt;
@@ -82,9 +82,17 @@ class Drifter {
     this.timer -= dt;
     this.grow = Math.min(this.grow + dt * 0.035, 1);
 
-    if (this.state === 'cruise') {
+    let sink = -1.1;
+    this.lure -= dt;
+    if (this.rider) {                         // carrying the surveyor: climb and tour
+      this.state = 'cruise'; alt = 30; speed = 2.4;
       if (dist2(this.pos, this.target) < 8) this.pickTarget();
-      if (sky.glow > 0.6 && this.timer < 0 && this.grow > 0.9) {       // dusk: come down to feed
+    } else if (this.lure > 0 && this.state === 'cruise') {   // drawn to the emitter flash
+      const P = ctx.player.pos;
+      tx = P.x; tz = P.z; alt = this.size * 3 + 2 + (P.y - ground); speed = 2.2; sink = -3.5;
+    } else if (this.state === 'cruise') {
+      if (dist2(this.pos, this.target) < 8) this.pickTarget();
+      if (sky.glow > 0.6 && this.timer < 0 && this.grow > 0.9 && !this.rider) {       // dusk: come down to feed
         const sw = this.f.pickSwarm(this.pos);
         if (sw) { this.state = 'feed'; this.swarm = sw; this.timer = 50 + this.rng() * 60; this.orbit = this.rng() * TAU; }
         else this.timer = 10;
@@ -109,7 +117,7 @@ class Drifter {
     this.vel.x += ((dx / d) * speed * near + wx * (speed > 0 ? 1 : 0) - this.vel.x) * k;
     this.vel.z += ((dz / d) * speed * near + wz * (speed > 0 ? 1 : 0) - this.vel.z) * k;
     const wantY = ground + alt + Math.sin(t * 0.4 + this.seed) * 0.8 * (this.state === 'landed' ? 0.1 : 1);
-    this.vel.y += (clamp((wantY - this.pos.y) * 0.25, -1.1, 1.6) - this.vel.y) * k * 2;
+    this.vel.y += (clamp((wantY - this.pos.y) * 0.25, sink, 1.6) - this.vel.y) * k * 2;
     this.pos.addScaledVector(this.vel, dt);
 
     const s = this.size * this.grow;
@@ -496,6 +504,11 @@ export class Fauna {
       const a = this.lurchers.length * TAU / 3 + rng() * 1.2, d = 55 + rng() * 55, x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (T.dry(x, z, 1)) this.lurchers.push(new Lurcher(this, lp, lm, x, z));
     }
+    ctx.events.on('pulse', ({ pos }) => {
+      for (const tr of this.trivets) if (tr.dead <= 0 && dist2(tr.pos, pos) < 18) tr.flee(pos);
+      this.drifters.filter((d) => d.state === 'cruise' && d.grow >= 1 && dist2(d.pos, pos) < 70)
+        .sort((a, b) => dist2(a.pos, pos) - dist2(b.pos, pos)).slice(0, 3).forEach((d) => { d.lure = 30; });
+    });
     ctx.events.on('flare', ({ pos, cause }) => {
       if (cause === 'colossus') return;
       let best = null, bd = cause === 'player' ? 150 : 120;
@@ -538,7 +551,7 @@ export class Fauna {
     const ecl = sky.tag === 'eclipse';
     if (ecl && !this.wasEclipse) {
       const near = ctx.flora.spires.filter((s) => { const d = Math.hypot(s.x - P.x, s.z - P.z); return d > 12 && d < 95; });
-      const pool = this.drifters.filter((d) => d.state === 'cruise').sort((a, b) => dist2(b.pos, P) - dist2(a.pos, P));
+      const pool = this.drifters.filter((d) => d.state === 'cruise' && !d.rider && d.lure <= 0).sort((a, b) => dist2(b.pos, P) - dist2(a.pos, P));
       for (let i = 0; i < Math.min(12, pool.length) && near.length; i++) pool[i].bud(near[Math.floor(this.rng() * near.length)]);
       ctx.events.emit('release', {});
     }
@@ -549,7 +562,7 @@ export class Fauna {
     if (this.settleTimer < 0 && this.settlers < 3) {
       this.settleTimer = 35;
       const gaps = ctx.flora.clearings, c = gaps[Math.floor(this.rng() * gaps.length)];
-      const cand = this.drifters.filter((d) => d.state === 'cruise' && d.grow >= 1).sort((a, b) => dist2(a.pos, c) - dist2(b.pos, c))[0];
+      const cand = this.drifters.filter((d) => d.state === 'cruise' && d.grow >= 1 && !d.rider && d.lure <= 0).sort((a, b) => dist2(a.pos, c) - dist2(b.pos, c))[0];
       if (cand) {
         const a = this.rng() * TAU, r = (c.spawn ? 7 : 2) + this.rng() * 5;
         cand.target.set(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r);
@@ -559,7 +572,7 @@ export class Fauna {
     for (const m of ctx.flora.moteSwarms) m.users = 0;
     for (const d of this.drifters) { if (d.state === 'feed' && d.swarm) d.swarm.users = (d.swarm.users || 0) + 1; d.update(dt, t); }
     this.dm.bladder.emissiveIntensity = 0.04 + sky.glow * 0.5;
-    this.dm.tendril.emissiveIntensity = sky.glow * 0.9;
+    this.dm.tendril.emissiveIntensity = sky.glow * 0.5;
     this.dm.organ.color.setRGB(1.0, 0.55, 0.2).multiplyScalar(0.8 + sky.glow * 1.8 + 0.3 * Math.sin(t * 1.1));
 
     for (const tr of this.trivets) tr.update(dt, t);

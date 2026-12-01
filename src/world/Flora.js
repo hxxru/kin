@@ -295,7 +295,7 @@ export class Flora {
       const a = rng() * TAU, d = Math.sqrt(rng()) * 300, x = Math.cos(a) * d, z = Math.sin(a) * d;
       const k = dens.fbm(x * 0.02, z * 0.02, 2) * 0.5 + 0.5;
       if (rng() > k * k * 1.6 + 0.12 || !T.dry(x, z, 0.3) || Math.hypot(x, z) < 3) continue;
-      fr.push({ x, z, s: rng() < 0.45 ? 0.18 + rng() * 0.3 : 0.5 + rng() * rng() * 2.6, k });
+      fr.push({ x, z, s: rng() < 0.45 ? 0.18 + rng() * 0.3 : 0.5 + rng() * rng() * 1.7, k });
     }
     const frondMat = addSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }), ctx.time, { amp: 0.07, freq: 1.4 });
     const fronds = new THREE.InstancedMesh(frondGeo, frondMat, fr.length);
@@ -339,6 +339,9 @@ export class Flora {
     rocks.castShadow = true; rocks.receiveShadow = true;
     scene.add(rocks);
 
+    ctx.events.on('pulse', ({ pos }) => {
+      for (const L of this.lanterns) if (Math.hypot(L.x - pos.x, L.z - pos.z) < 14) this.flareAt(L.idx, 'player');
+    });
     ctx.events.on('footfall', ({ pos, mag }) => {
       if (mag < 0.5) return;
       for (const L of this.lanterns) if (Math.hypot(L.x - pos.x, L.z - pos.z) < 32) this.flareAt(L.idx, 'colossus');

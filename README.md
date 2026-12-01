@@ -25,8 +25,10 @@ npm run dev
 | --- | --- |
 | `W A S D` | walk |
 | `Shift` | run |
-| `Space` | jump (gravity is 0.62 g) |
+| `Space` | jump (gravity is 0.62 g); press again in the air and hold to fire the thruster pack |
 | hold click / `E` | scan what you are aiming at |
+| `Q` | emitter: a flash at the wavelength the forest glows in. Things answer it |
+| `G` | grab a Drifter's tendrils when one is overhead, and ride it. `Space` lets go |
 | `Tab` / `C` | survey log: field notes and the ecosystem web |
 | `F` | lamp |
 | `T` (hold) | pass time quickly |

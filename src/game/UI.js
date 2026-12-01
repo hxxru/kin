@@ -19,15 +19,18 @@ export class UI {
         <div id="bracket"><i></i><i></i><i></i><i></i></div>
         <div id="target"><div id="tname"></div><div id="tsub"></div><div id="bar"><div></div></div></div>
         <div id="toasts"></div>
+        <div id="prompt"></div>
+        <div id="fuel"><div></div></div>
+        <div id="leads"></div>
       </div>
       <div id="title">
         <div class="card">
           <h1>KIN</h1>
           <p class="lede">Senn, fourth moon of the gas giant Oro. Gravity 0.62 g. Air pressure 1.9 bar. One orbit, one day: twelve minutes here.</p>
-          <p>You have a suit, a scanner, and a forest nobody has named. Catalogue what lives here. Then work out how it fits together. Organisms behave differently by day, by night, and in the eclipse that comes every morning, so look twice.</p>
+          <p>You have a suit, a thruster pack, a scanner, and a forest nobody has named. Catalogue what lives here. Then work out how it fits together. Organisms behave differently by day, by night, and in the eclipse that comes every morning, so look twice. Your emitter flashes at the wavelength the forest glows in. Things answer it.</p>
           <div class="keys">
-            <span><kbd>W A S D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> jump</span>
-            <span><kbd>Hold click</kbd> / <kbd>E</kbd> scan</span><span><kbd>Tab</kbd> survey log</span>
+            <span><kbd>W A S D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> jump, again in the air to thrust</span>
+            <span><kbd>Hold click</kbd> / <kbd>E</kbd> scan</span><span><kbd>Q</kbd> emitter flash</span><span><kbd>G</kbd> grab a Drifter</span><span><kbd>Tab</kbd> survey log</span>
             <span><kbd>F</kbd> lamp</span><span><kbd>T</kbd> hold to pass time</span><span><kbd>M</kbd> mute</span>
           </div>
           <button id="begin">Begin survey</button>
@@ -49,7 +52,7 @@ export class UI {
     $('#close').addEventListener('click', () => this.toggleCodex(false));
     $('#reset').addEventListener('click', (e) => {     // two clicks instead of a dialog (dialogs are blocked in embedded frames)
       const b = e.currentTarget;
-      if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Reset survey'; ctx.codex.reset(); this.renderCodex(); }
+      if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Reset survey'; ctx.codex.reset(); this.renderCodex(); this.renderLeads(); }
       else { b.dataset.armed = '1'; b.textContent = 'Erase all notes?'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset survey'; }, 3000); }
     });
     this.codexEl.addEventListener('click', (e) => {
@@ -64,7 +67,10 @@ export class UI {
       e.fresh.forEach((n) => this.toast('Observation recorded', `${e.species.name}: ${n.title}`, e.species.color));
       e.insights.forEach((i) => this.toast(i.id === FINAL.id ? 'Survey conclusion' : 'Hypothesis confirmed', i.title, '#ffffff', true));
       this.sel = e.species.id;
+      this.renderLeads();
     });
+    ctx.events.on('grab', () => { if (!this.warned.grab) { this.warned.grab = 1; this.toast('Holding on', 'It is climbing. Space or G to let go.', '#ffb070'); } });
+    this.renderLeads();
     ctx.events.on('scan', ({ entity, res }) => {
       if (res.fresh.length) return;
       const miss = ctx.codex.missing(entity.species);
@@ -98,6 +104,19 @@ export class UI {
     while (this.toasts.children.length > 5) this.toasts.lastChild.remove();
     setTimeout(() => el.classList.add('out'), big ? 9000 : 5200);
     setTimeout(() => el.remove(), big ? 9800 : 6000);
+  }
+
+  // Up to three open hints for organisms already met.
+  renderLeads() {
+    const cx = this.ctx.codex, out = [];
+    for (const s of SPECIES) {
+      if (!cx.known(s.id)) continue;
+      const m = cx.missing(s.id)[0];
+      if (m && m.hint) out.push(`<div style="--c:${s.color}"><b>${s.name}</b> ${esc(m.hint)}</div>`);
+    }
+    const unk = SPECIES.length - cx.knownCount();
+    if (out.length < 3 && unk) out.push(`<div style="--c:#8aa"><b>${unk} unidentified</b> Keep looking. Some only show at night.</div>`);
+    $('#leads').innerHTML = out.length ? '<small>Leads</small>' + out.slice(0, 3).join('') : '';
   }
 
   renderCodex() {
@@ -162,8 +181,12 @@ export class UI {
     $('#phase').textContent = s.tag === 'eclipse' ? 'eclipse · totality' : s.tag === 'night' ? `night · Oro ${Math.round(s.phase * 100)}% lit` : `day · eclipse in ${mmss(tte)}`;
     $('#count').textContent = `${ctx.codex.knownCount()}/${SPECIES.length} life-forms`;
     const temp = 31 - 9 * s.dark - 2 * s.eclipse;
-    $('#env').innerHTML = `0.62 g · 1.9 bar · ${temp.toFixed(1)} °C<br>O₂ 24% · CO₂ 0.9% <span class="dim">suit sealed</span>${input.dragLook && !input.locked ? '<br><span class="dim">drag to look</span>' : ''}`;
+    $('#env').innerHTML = `0.62 g · 1.9 bar · ${temp.toFixed(1)} °C<br>O₂ 24% · CO₂ 0.9% <span class="dim">suit sealed</span><br>emitter ${ctx.player.pulseCool > 0 ? '<span class="dim">charging</span>' : 'ready [Q]'}${input.dragLook && !input.locked ? '<br><span class="dim">drag to look</span>' : ''}`;
 
+    const P = ctx.player;
+    $('#prompt').textContent = P.ride ? '[Space] let go' : P.grabbable ? '[G] grab tendril' : '';
+    $('#fuel').style.opacity = P.fuel < 0.999 ? 1 : 0;
+    $('#fuel div').style.width = `${P.fuel * 100}%`;
     const t = sc.target, scr = sc.screen;
     this.bracket.style.display = t && scr.visible ? 'block' : 'none';
     this.targetEl.style.display = t ? 'block' : 'none';

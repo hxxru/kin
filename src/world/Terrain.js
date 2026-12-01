@@ -82,10 +82,10 @@ export class Terrain {
               1.0,
               cos(p.y * 1.1 + uTime * 0.6) * 0.03 + sin(p.x * 2.7 + uTime * 0.9) * 0.02));
             vec3 v = normalize(cameraPosition - vWorld);
-            float f = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+            float f = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
             vec3 col = mix(uDeep, uSky * 0.85, 0.04 + 0.8 * f);
             vec3 h = normalize(v + uSunDir);
-            col += uSunColor * pow(max(dot(n, h), 0.0), 500.0) * 4.0;
+            col += uSunColor * pow(clamp(dot(n, h), 0.0, 1.0), 500.0) * 4.0;
             gl_FragColor = vec4(col, 0.72 + 0.28 * f);
             #include <fog_fragment>
           }`,

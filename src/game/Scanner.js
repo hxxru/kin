@@ -47,7 +47,7 @@ export class Scanner {
     this.scanning = false;
     if (t && holding && this.done !== t) {
       this.scanning = true;
-      this.progress += dt / 1.5;
+      this.progress += dt / 1.1;
       if (this.progress >= 1) {
         this.progress = 0; this.done = t;
         const res = ctx.codex.observe(t.species, this.tags(t));
