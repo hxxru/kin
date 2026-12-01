@@ -30,6 +30,7 @@ npm run dev
 | `Q` | emitter: a flash at the wavelength the forest glows in. Things answer it |
 | `G` | grab a Drifter's tendrils when one is overhead, and ride it. `Space` lets go |
 | `Tab` / `C` | survey log: field notes and the ecosystem web |
+| right mouse / `Z` | zoom in to inspect |
 | `F` | lamp |
 | `T` (hold) | pass time quickly |
 | `M` | mute |
@@ -74,13 +75,15 @@ src/
     Engine.js     renderer, HDR bloom chain, update loop, event bus
     Input.js      keyboard + pointer lock with a drag-look fallback
     Tripod.js     procedural three-legged gait: planted feet + two-bone IK
-    geo.js        geometry helpers: displace, vertex-paint, merge, wind sway
+    geo.js        geometry helpers (displace, paint, merge, tubes) and shader patches:
+                  wind sway and procedural surface detail (bark, plates, veins, gills)
     math.js       seeded RNG, simplex noise, fbm
     Audio.js      synthesised soundscape (WebAudio, no samples)
   world/
     Terrain.js    heightfield, pools, water shader
     Sky.js        orbit, eclipse, Oro + rings, lights, fog
-    Flora.js      Spires, Rootlings, Lanterns and the Weft, Sunbowls, understory
+    models.js     every model, built from code: geometry grouped by material slot
+    Flora.js      placement and behaviour of everything rooted; Spire level-of-detail
     Fauna.js      Drifters, Trivets, Lurchers, Colossi and their behaviour
     Particles.js  spore plumes, pollinator swarms, drifting dust
     paths.js      Colossus circuits

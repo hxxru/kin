@@ -31,7 +31,7 @@ export class UI {
           <div class="keys">
             <span><kbd>W A S D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> jump, again in the air to thrust</span>
             <span><kbd>Hold click</kbd> / <kbd>E</kbd> scan</span><span><kbd>Q</kbd> emitter flash</span><span><kbd>G</kbd> grab a Drifter</span><span><kbd>Tab</kbd> survey log</span>
-            <span><kbd>F</kbd> lamp</span><span><kbd>T</kbd> hold to pass time</span><span><kbd>M</kbd> mute</span>
+            <span><kbd>Right mouse</kbd> / <kbd>Z</kbd> zoom</span><span><kbd>F</kbd> lamp</span><span><kbd>T</kbd> hold to pass time</span><span><kbd>M</kbd> mute</span>
           </div>
           <button id="begin">Begin survey</button>
         </div>

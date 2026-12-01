@@ -1,7 +1,8 @@
 // Everything that moves: Drifters, Trivets, Lurchers, Colossi.
 import * as THREE from 'three';
 import { Tripod } from '../engine/Tripod.js';
-import { paint, flat, displace, merge, addSway } from '../engine/geo.js';
+import { addSway, addDetail } from '../engine/geo.js';
+import { buildDrifter, buildTrivet, buildLurcher, buildColossus } from './models.js';
 import { mulberry32, TAU, lerp, clamp, damp, Simplex2 } from '../engine/math.js';
 import { WATER } from './Terrain.js';
 import { TRAILS, trailRadius } from './paths.js';
@@ -21,26 +22,6 @@ function steer(a, tx, tz, speed, dt, accel = 4) {
 }
 
 // ---------------------------------------------------------------- Drifter
-function drifterShape(p) {
-  const a = Math.atan2(p.z, p.x);
-  let s = p.y < 0 ? 1 - 0.5 * Math.pow(-p.y, 1.5) : 1;
-  s *= 1 + 0.055 * Math.cos(3 * a);
-  p.x *= s; p.z *= s; p.y *= p.y < 0 ? 1.3 : 0.82;
-}
-
-function buildDrifterParts(rng) {
-  const bladder = displace(new THREE.SphereGeometry(1, 28, 18), drifterShape);
-  // dorsal cap of photosynthetic skin, the same pigment as a Spire shelf
-  const cap = displace(new THREE.SphereGeometry(1.012, 28, 8, 0, TAU, 0, Math.PI * 0.4), drifterShape);
-  const skirt = new THREE.TorusGeometry(0.47, 0.085, 6, 18).rotateX(Math.PI / 2).translate(0, -1.2, 0);
-  const tendrils = [];
-  for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
-    const a = k * TAU / 3 + (j - 1) * 0.32, len = 3.2 + rng() * 3.2;
-    tendrils.push(new THREE.CylinderGeometry(0.032, 0.006, len, 4, 12).translate(Math.cos(a) * 0.45, -1.2 - len / 2, Math.sin(a) * 0.45));
-  }
-  return { bladder, dark: merge([cap, skirt]), tendrils: merge(tendrils), organ: new THREE.SphereGeometry(0.26, 10, 8).translate(0, -0.25, 0) };
-}
-
 class Drifter {
   constructor(fauna, parts, mats, i) {
     const { ctx, rng } = fauna;
@@ -49,7 +30,7 @@ class Drifter {
     this.group = new THREE.Group();
     const bl = new THREE.Mesh(parts.bladder, mats.bladder); bl.renderOrder = 2;
     this.group.add(new THREE.Mesh(parts.organ, mats.organ), new THREE.Mesh(parts.dark, mats.dark), new THREE.Mesh(parts.tendrils, mats.tendril), bl);
-    this.group.children.forEach((m) => { m.castShadow = m !== bl; });
+    this.group.children[1].castShadow = true;
     ctx.scene.add(this.group);
     this.pos = this.group.position; this.vel = new V3();
     this.grow = 1; this.gas = 1; this.state = 'cruise'; this.timer = rng() * 30; this.swarm = null;
@@ -128,25 +109,6 @@ class Drifter {
 }
 
 // ---------------------------------------------------------------- Trivet
-function buildTrivetParts() {
-  const shell = new THREE.SphereGeometry(0.42, 16, 10);
-  displace(shell, (p) => { const a = Math.atan2(p.z, p.x), f = 1 + 0.16 * Math.cos(3 * a); p.x *= f; p.z *= f; p.y *= p.y > 0 ? 0.62 : 0.4; });
-  paint(shell, (p, n, c) => {
-    if (n.y < -0.1) c.setRGB(0.36, 0.30, 0.25);
-    else { const k = 0.5 + 0.5 * Math.sin(Math.hypot(p.x, p.z) * 30); c.setRGB(lerp(0.12, 0.2, k), lerp(0.10, 0.16, k), lerp(0.17, 0.26, k)); }
-  });
-  const eyes = [];   // an eye pit between each pair of legs: it sees all round and has no front
-  for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + Math.PI / 3; eyes.push(new THREE.SphereGeometry(0.05, 8, 6).translate(Math.cos(a) * 0.36, 0.04, Math.sin(a) * 0.36)); }
-  const sail = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3 + Math.PI / 3, g = new THREE.SphereGeometry(1, 10, 6).scale(0.26, 0.025, 0.17);
-    g.rotateZ(0.55).translate(0.2, 0.3, 0).rotateY(-a);
-    sail.push(g);
-  }
-  const probe = new THREE.CylinderGeometry(0.035, 0.02, 1, 5).translate(0, -0.5, 0);
-  return { shell, eyes: merge(eyes), sail: merge(sail), probe };
-}
-
 class Trivet {
   constructor(fauna, parts, mats, herd) {
     const { ctx, rng } = fauna;
@@ -154,7 +116,7 @@ class Trivet {
     this.rig = new Tripod({
       bodyHeight: 0.62, hipRadius: 0.27, stance: 0.5, upper: 0.48, lower: 0.56, thick: 0.055,
       stepLen: 0.3, stepTime: 0.17, stepHeight: 0.16, lead: 0.12, kneeOut: 0.9,
-      ground: (x, z) => ctx.terrain.height(x, z), material: mats.leg,
+      ground: (x, z) => ctx.terrain.height(x, z), material: mats.leg, geo: parts,
     });
     const sc = 0.85 + rng() * 0.4;
     this.sail = new THREE.Mesh(parts.sail, mats.sail);
@@ -274,20 +236,6 @@ class Trivet {
 }
 
 // ---------------------------------------------------------------- Lurcher
-function buildLurcherParts() {
-  const body = new THREE.SphereGeometry(0.42, 16, 12);
-  displace(body, (p) => { const a = Math.atan2(p.z, p.x), f = (1 + 0.14 * Math.cos(3 * a)) * (p.y < 0 ? 1 - 0.5 * (-p.y / 0.42) : 1); p.x *= f; p.z *= f; p.y *= p.y < 0 ? 2.4 : 0.8; });
-  paint(body, (p, n, c) => { const k = Math.pow(0.5 + 0.5 * Math.sin(p.y * 22 + Math.atan2(p.z, p.x) * 3), 4); c.setRGB(lerp(0.035, 0.30, k), lerp(0.035, 0.05, k), lerp(0.045, 0.05, k)); });
-  const arms = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3 + Math.PI / 3;
-    arms.push(flat(new THREE.ConeGeometry(0.05, 0.95, 5).rotateX(Math.PI).translate(0, -0.45, 0).rotateZ(0.5).translate(0.2, -0.55, 0).rotateY(-a), 0.25, 0.22, 0.2));
-  }
-  const eyes = [];
-  for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + Math.PI / 3; eyes.push(new THREE.SphereGeometry(0.075, 8, 6).translate(Math.cos(a) * 0.4, 0.05, Math.sin(a) * 0.4)); }
-  return { body: merge([body, ...arms]), eyes: merge(eyes) };
-}
-
 class Lurcher {
   constructor(fauna, parts, mats, x, z) {
     const { ctx, rng } = fauna;
@@ -295,7 +243,7 @@ class Lurcher {
     this.rig = new Tripod({
       bodyHeight: 1.5, hipRadius: 0.3, stance: 1.55, upper: 1.9, lower: 2.5, thick: 0.13,
       stepLen: 0.9, stepTime: 0.2, stepHeight: 0.6, lead: 0.16, kneeOut: 0.35,
-      ground: (x2, z2) => ctx.terrain.height(x2, z2), material: mats.leg,
+      ground: (x2, z2) => ctx.terrain.height(x2, z2), material: mats.leg, geo: parts,
     });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.rig.body.add(new THREE.Mesh(parts.body, mats.body), new THREE.Mesh(parts.eyes, this.eyeMat));
@@ -385,52 +333,14 @@ class Lurcher {
 }
 
 // ---------------------------------------------------------------- Colossus
-function buildColossusParts(rng, n) {
-  const hull = new THREE.SphereGeometry(1, 36, 20);
-  displace(hull, (p) => {
-    const a = Math.atan2(p.z, p.x), f = 1 + 0.13 * Math.cos(3 * a);
-    p.x *= 13 * f; p.z *= 13 * f;
-    p.y = p.y > 0 ? p.y * 2.6 - 1.8 * Math.exp(-(p.x * p.x + p.z * p.z) / 45) : p.y * 6;   // dorsal hollow
-  });
-  paint(hull, (p, nn, c) => {
-    const m = n.fbm(p.x * 0.25, p.z * 0.25 + p.y * 0.3, 3) * 0.5 + 0.5;
-    if (nn.y < -0.2) c.setRGB(0.30, 0.25, 0.22);
-    else c.setRGB(lerp(0.09, 0.22, m * m), lerp(0.08, 0.17, m * m), lerp(0.12, 0.2, m * m));
-  });
-  const body = [hull], glow = [];
-  for (let k = 0; k < 22; k++) {      // the garden it carries
-    const a = rng() * TAU, d = 1 + rng() * 8.5, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 2.5 * Math.sqrt(Math.max(1 - (d / 13) ** 2, 0)) - 1.8 * Math.exp(-(d * d) / 45) - 0.15;
-    if (k < 8) {
-      const R = 0.9 + rng() * 1.5;
-      body.push(flat(new THREE.CylinderGeometry(0.08, 0.16, R * 2.4, 5).translate(x, y + R * 1.2, z), 0.1, 0.08, 0.09));
-      for (let j = 0; j < 3; j++) { const b = j * TAU / 3 + a; body.push(shelf(R, rng).translate(x + Math.cos(b) * R * 0.7, y + R * 2.3, z + Math.sin(b) * R * 0.7)); }
-    } else {
-      body.push(flat(new THREE.CylinderGeometry(0.05, 0.09, 1.1, 4).translate(x, y + 0.55, z), 0.34, 0.32, 0.27));
-      glow.push(new THREE.SphereGeometry(0.34, 8, 6).scale(1, 1.3, 1).translate(x, y + 1.3, z));
-    }
-  }
-  const trunks = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3 + Math.PI / 3;
-    trunks.push(new THREE.CylinderGeometry(0.6, 0.12, 19, 6, 14).translate(Math.cos(a) * 5, -9.5 - 4, Math.sin(a) * 5));
-  }
-  return { body: merge(body), glow: merge(glow), trunks: merge(trunks) };
-}
-
-function shelf(R, rng) {
-  const g = new THREE.SphereGeometry(1, 10, 6), ph = rng() * TAU;
-  displace(g, (p) => { const r2 = p.x * p.x + p.z * p.z, a = Math.atan2(p.z, p.x), f = R * (1 + 0.08 * Math.sin(a * 5 + ph)); p.y = p.y * 0.2 - r2 * R * 0.16; p.x *= f; p.z *= f; });
-  return paint(g, (p, n, c) => { if (n.y > 0.05) c.setRGB(0.05, 0.02, 0.07); else c.setRGB(0.03, 0.13, 0.11); });
-}
-
 class Colossus {
   constructor(fauna, parts, mats, trail) {
     const { ctx } = fauna;
     this.f = fauna; this.trail = trail; this.a = trail.start;
     this.rig = new Tripod({
-      bodyHeight: 44, hipRadius: 8, hipDrop: 2, stance: 20, upper: 22, lower: 29, thick: 2.1, foot: 3.0,
+      bodyHeight: 44, hipRadius: 8, hipDrop: 2.5, stance: 20, upper: 22, lower: 29, thick: 2.1, foot: 3.0,
       stepLen: 10, stepTime: 3.1, stepHeight: 7, lead: 3.5, kneeOut: 2.2,
-      ground: (x, z) => ctx.terrain.height(x, z), material: mats.leg,
+      ground: (x, z) => ctx.terrain.height(x, z), material: mats.leg, geo: parts,
       onStep: (p) => ctx.events.emit('footfall', { pos: p.clone(), mag: 1 }),
     });
     this.rig.body.add(new THREE.Mesh(parts.body, mats.body), new THREE.Mesh(parts.glow, mats.glow), new THREE.Mesh(parts.trunks, mats.trunk));
@@ -465,10 +375,10 @@ export class Fauna {
     this.dust = new Dust(ctx, rng);
 
     // Drifters
-    const dp = buildDrifterParts(rng);
+    const dp = buildDrifter(rng);
     this.dm = {
       bladder: new THREE.MeshStandardMaterial({ color: C(0.95, 0.5, 0.26), transparent: true, opacity: 0.62, roughness: 0.25, emissive: C(1, 0.45, 0.16), emissiveIntensity: 0.05, depthWrite: false }),
-      dark: new THREE.MeshStandardMaterial({ color: C(0.055, 0.025, 0.075), roughness: 0.7 }),
+      dark: addDetail(new THREE.MeshStandardMaterial({ color: C(0.075, 0.035, 0.1), roughness: 0.6 }), { mode: 'cells', scale: 5, bump: 0.02, dark: 0.6, fade: 60 }),
       tendril: addSway(new THREE.MeshStandardMaterial({ color: C(0.5, 0.3, 0.22), roughness: 0.6, emissive: C(0.2, 1, 0.8), emissiveIntensity: 0 }), ctx.time, { amp: 0.014, anchorY: -1.2, below: true, freq: 0.9 }),
       organ: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     };
@@ -479,12 +389,12 @@ export class Fauna {
     this.settlers = 0; this.settleTimer = 20; this.wasEclipse = false;
 
     // Trivets: herds near Lantern groves
-    const tp = buildTrivetParts();
+    const tp = buildTrivet();
     const tm = {
-      shell: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
-      leg: new THREE.MeshStandardMaterial({ color: C(0.2, 0.17, 0.17), roughness: 0.6 }),
-      sail: new THREE.MeshStandardMaterial({ color: C(0.06, 0.022, 0.085), roughness: 0.5, side: THREE.DoubleSide }),
-      eye: new THREE.MeshBasicMaterial({ color: C(0.3, 0.95, 0.65) }),
+      shell: addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { mode: 'cells', scale: 22, bump: 0.004, dark: 0.45, fade: 30 }),
+      leg: addDetail(new THREE.MeshStandardMaterial({ color: C(0.24, 0.2, 0.19), roughness: 0.55 }), { mode: 'grain', scale: 40, bump: 0.002, dark: 0.4, fade: 25 }),
+      sail: addDetail(new THREE.MeshStandardMaterial({ color: C(0.08, 0.03, 0.11), roughness: 0.45, side: THREE.DoubleSide }), { mode: 'leaf', scale: 20, bump: 0.006, dark: 0.9, fade: 30 }),
+      eye: new THREE.MeshBasicMaterial({ color: C(0.16, 0.62, 0.42) }),
     };
     const groves = flora.groves.slice().sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
     this.herds = []; this.trivets = [];
@@ -497,8 +407,8 @@ export class Fauna {
     }
 
     // Lurchers
-    const lp = buildLurcherParts();
-    const lm = { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), leg: new THREE.MeshStandardMaterial({ color: C(0.045, 0.04, 0.05), roughness: 0.45 }) };
+    const lp = buildLurcher();
+    const lm = { body: addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 }), { mode: 'cells', scale: 16, bump: 0.006, dark: 0.5, fade: 40 }), leg: addDetail(new THREE.MeshStandardMaterial({ color: C(0.06, 0.05, 0.065), roughness: 0.4 }), { mode: 'grain', scale: 14, bump: 0.004, dark: 0.5, fade: 40 }) };
     this.lurchers = [];
     for (let n = 0; n < 400 && this.lurchers.length < 3; n++) {
       const a = this.lurchers.length * TAU / 3 + rng() * 1.2, d = 55 + rng() * 55, x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -517,11 +427,11 @@ export class Fauna {
     });
 
     // Colossi
-    const cn = new Simplex2(11), cp = buildColossusParts(rng, cn);
+    const cn = new Simplex2(11), cp = buildColossus(rng, cn);
     this.cm = {
-      body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
-      leg: new THREE.MeshStandardMaterial({ color: C(0.2, 0.17, 0.17), roughness: 0.85 }),
-      trunk: addSway(new THREE.MeshStandardMaterial({ color: C(0.24, 0.2, 0.19), roughness: 0.8 }), ctx.time, { amp: 0.006, anchorY: -4, below: true, freq: 0.5 }),
+      body: addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { mode: 'pores', scale: 0.9, bump: 0.12, dark: 0.45, fade: 260 }),
+      leg: addDetail(new THREE.MeshStandardMaterial({ color: C(0.22, 0.19, 0.18), roughness: 0.85 }), { mode: 'cells', scale: 0.7, bump: 0.12, dark: 0.5, fade: 260 }),
+      trunk: addSway(new THREE.MeshStandardMaterial({ color: C(0.26, 0.2, 0.19), roughness: 0.7 }), ctx.time, { amp: 0.005, anchorY: -4, below: true, freq: 0.5 }),
       glow: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     };
     this.colossi = TRAILS.map((tr) => new Colossus(this, cp, this.cm, tr));

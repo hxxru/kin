@@ -6,7 +6,7 @@ export class Input {
     this.keys = new Set();
     this.pressed = new Set();   // edge-triggered, cleared each frame
     this.dx = 0; this.dy = 0;
-    this.mouseDown = false;
+    this.mouseDown = false; this.rightDown = false;
     this.locked = false;
     this.dragLook = false;
     this.enabled = false;
@@ -19,7 +19,10 @@ export class Input {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => { this.keys.clear(); this.mouseDown = false; });
 
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('mouseup', (e) => { if (e.button === 2) this.rightDown = false; });
     canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2) this.rightDown = true;
       if (e.button !== 0) return;
       this.mouseDown = true;
       if (this.enabled && !this.locked && !this.dragLook) this.lock();

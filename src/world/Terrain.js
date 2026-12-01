@@ -77,10 +77,11 @@ export class Terrain {
           varying vec3 vWorld;
           void main() {
             vec2 p = vWorld.xz;
+            float rk = exp(-distance(cameraPosition, vWorld) / 70.0);       // ripples alias into a grid far away
             vec3 n = normalize(vec3(
-              sin(p.x * 0.9 + uTime * 0.8) * 0.03 + sin(p.y * 2.3 - uTime * 1.1) * 0.02,
+              (sin(p.x * 0.9 + uTime * 0.8) * 0.03 + sin(p.y * 2.3 - uTime * 1.1) * 0.02) * rk,
               1.0,
-              cos(p.y * 1.1 + uTime * 0.6) * 0.03 + sin(p.x * 2.7 + uTime * 0.9) * 0.02));
+              (cos(p.y * 1.1 + uTime * 0.6) * 0.03 + sin(p.x * 2.7 + uTime * 0.9) * 0.02) * rk));
             vec3 v = normalize(cameraPosition - vWorld);
             float f = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
             vec3 col = mix(uDeep, uSky * 0.85, 0.04 + 0.8 * f);

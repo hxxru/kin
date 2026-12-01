@@ -59,8 +59,12 @@ export class Player {
   update(dt, t) {
     const { ctx, input } = this, T = ctx.terrain, active = ctx.started && !ctx.ui.codexOpen;
     if (active) {
-      this.yaw -= input.dx * 0.0022;
-      this.pitch = clamp(this.pitch - input.dy * 0.0022, -1.5, 1.5);
+      // field glass: hold right mouse or Z to look closely
+      const zoom = input.rightDown || input.down('KeyZ'), cam0 = ctx.camera, fov = damp(cam0.fov, zoom ? 20 : 70, 12, dt);
+      if (Math.abs(fov - cam0.fov) > 0.01) { cam0.fov = fov; cam0.updateProjectionMatrix(); }
+      const sens = 0.0022 * (cam0.fov / 70);
+      this.yaw -= input.dx * sens;
+      this.pitch = clamp(this.pitch - input.dy * sens, -1.5, 1.5);
       if (input.hit('KeyF')) this.lampOn = !this.lampOn;
     }
     this.lamp.intensity = damp(this.lamp.intensity, this.lampOn ? 60 : 0, 10, dt);

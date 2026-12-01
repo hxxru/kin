@@ -15,7 +15,7 @@ export class Tripod {
   constructor(o) {
     Object.assign(this, {
       bodyHeight: 1, hipRadius: 0.3, hipDrop: 0, stance: 0.6, upper: 0.6, lower: 0.7, thick: 0.08,
-      stepLen: 0.4, stepTime: 0.3, stepHeight: 0.2, lead: 0.3, kneeOut: 0.6, foot: 0,
+      stepLen: 0.4, stepTime: 0.3, stepHeight: 0.2, lead: 0.3, kneeOut: 0.6, foot: 0, geo: null,
       ground: () => 0, material: null, onStep: null,
     }, o);
     this.group = new THREE.Group();
@@ -23,11 +23,12 @@ export class Tripod {
     this.group.add(this.body);
     this.pos = new V3(); this.vel = new V3();
     this.yaw = 0; this.crouch = 0; this.bob = 0;
-    const th = this.thick;
-    const upperGeo = new THREE.CylinderGeometry(th * 0.72, th, 1, 7);
-    const lowerGeo = new THREE.CylinderGeometry(th * 0.34, th * 0.72, 1, 7);
-    const kneeGeo = new THREE.SphereGeometry(th * 0.8, 8, 6);
-    const footGeo = this.foot ? new THREE.SphereGeometry(this.foot, 10, 6).scale(1, 0.45, 1) : null;
+    const th = this.thick, g = this.geo || {};
+    // Limb geometry is unit-height along Y: joint a at -0.5, joint b at +0.5.
+    const upperGeo = g.upper || new THREE.CylinderGeometry(th * 0.72, th, 1, 7);
+    const lowerGeo = g.lower || new THREE.CylinderGeometry(th * 0.34, th * 0.72, 1, 7);
+    const kneeGeo = g.knee || new THREE.SphereGeometry(th * 0.8, 8, 6);
+    const footGeo = g.foot || (this.foot ? new THREE.SphereGeometry(this.foot, 10, 6).scale(1, 0.45, 1) : null);
     this.legs = [0, 1, 2].map(() => {
       const leg = {
         foot: new V3(), from: new V3(), to: new V3(), t: 1,
@@ -104,7 +105,7 @@ export class Tripod {
       _home.copy(_hip).addScaledVector(_dir, d);       // reachable foot position
       setSegment(l.lower, _knee, _home);
       l.knee.position.copy(_knee);
-      if (l.pad) l.pad.position.copy(_home);
+      if (l.pad) { l.pad.position.copy(_home); l.pad.rotation.y = -a; }
     });
   }
 }

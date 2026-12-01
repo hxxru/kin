@@ -1,7 +1,8 @@
 // Everything rooted: Spires, Rootlings, Lanterns (and the Weft that joins
 // them), Sunbowls and the understory. All geometry is generated here.
 import * as THREE from 'three';
-import { paint, flat, displace, merge, addSway } from '../engine/geo.js';
+import { displace, addSway, addDetail } from '../engine/geo.js';
+import { buildSpire, buildFrond, buildCoil, buildTrumpets, buildLantern, buildSunbowl, buildRootling, buildRock } from './models.js';
 import { mulberry32, TAU, lerp, clamp, Simplex2 } from '../engine/math.js';
 import { WATER } from './Terrain.js';
 import { nearTrail } from './paths.js';
@@ -10,133 +11,6 @@ import { makeSwarm } from './Particles.js';
 const V3 = THREE.Vector3;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new V3(), _p = new V3(), _e = new THREE.Euler();
 const UP = new V3(0, 1, 0);
-
-// One lobe of a canopy shelf: near-black above (it absorbs almost everything
-// the K-dwarf emits), teal below.
-function shelfLobe(R, rng) {
-  const g = new THREE.SphereGeometry(1, 14, 8);
-  const th = 0.3 + R * 0.05, droop = R * 0.16, ph = rng() * TAU;
-  displace(g, (p) => {
-    const r2 = p.x * p.x + p.z * p.z, a = Math.atan2(p.z, p.x);
-    const ruffle = 1 + 0.07 * Math.sin(a * 5 + ph) + 0.04 * Math.sin(a * 11 + ph * 2);
-    p.y = p.y * th - r2 * droop;
-    p.x *= R * ruffle; p.z *= R * ruffle;
-  });
-  return paint(g, (p, n, c) => {
-    const r = Math.min(Math.hypot(p.x, p.z) / R, 1), k = r * r;
-    if (n.y > 0.05) c.setRGB(lerp(0.035, 0.15, k), lerp(0.016, 0.04, k), lerp(0.05, 0.17, k));
-    else c.setRGB(0.06 + 0.08 * r, 0.26 + 0.16 * r, 0.23 + 0.14 * r);
-  });
-}
-
-function buildSpire(rng) {
-  const H = 54 + rng() * 12, body = [], glow = [], pts = [];
-  for (let k = 0; k <= 16; k++) {
-    const y = H * Math.pow(k / 16, 1.7);
-    pts.push(new THREE.Vector2(0.22 + 1.15 * (1 - y / H) + 2.3 * Math.exp(-y / 2.6), y));
-  }
-  const trunk = new THREE.LatheGeometry(pts, 14), bph = rng() * TAU;
-  displace(trunk, (p) => {       // three buttresses: the body plan shows even here
-    const a = Math.atan2(p.z, p.x);
-    const f = 1 + 0.42 * Math.cos(3 * a + bph) * Math.exp(-p.y / 7) + 0.04 * Math.sin(a * 7 + p.y * 0.4);
-    p.x *= f; p.z *= f;
-  });
-  paint(trunk, (p, n, c) => {    // pale silica growth bands
-    const b = 0.5 + 0.5 * Math.sin(p.y * 1.9 + Math.sin(p.y * 0.3) * 2), k = b * b, moss = Math.exp(-p.y / 4);
-    c.setRGB(lerp(0.075, 0.18, k) * (1 - moss * 0.5), lerp(0.06, 0.145, k) + moss * 0.035, lerp(0.07, 0.135, k) + moss * 0.025);
-  });
-  body.push(trunk);
-  const levels = 4 + (rng() < 0.5 ? 1 : 0);
-  for (let l = 0; l < levels; l++) {
-    const f = l / (levels - 1), y = H * 0.40 + f * H * 0.56;
-    const R = lerp(14, 5, f) * (0.85 + rng() * 0.3), twist = l * Math.PI / 3 + rng() * 0.4;
-    for (let k = 0; k < 3; k++) {
-      const a = twist + k * TAU / 3, Rl = R * 0.62;
-      const cx = Math.cos(a) * R * 0.5, cz = Math.sin(a) * R * 0.5;
-      body.push(shelfLobe(Rl, rng).translate(cx, y, cz));
-      for (let j = 0; j < 3; j++) {   // float pods: unreleased larvae
-        const pa = rng() * TAU, pr = Rl * (0.3 + rng() * 0.45);
-        const pod = new THREE.SphereGeometry(0.38 + rng() * 0.3, 8, 6).scale(1, 1.35, 1);
-        glow.push(pod.translate(cx + Math.cos(pa) * pr, y - (pr / Rl) ** 2 * Rl * 0.16 - 0.9, cz + Math.sin(pa) * pr));
-      }
-      for (let j = 0; j < 2; j++) {   // hanging air-roots
-        const la = a + (rng() - 0.5) * 1.6, len = 5 + rng() * 10;
-        const li = new THREE.CylinderGeometry(0.06, 0.02, len, 4, 1);
-        body.push(flat(li.translate(cx + Math.cos(la) * Rl * 0.93, y - Rl * 0.15 - len / 2, cz + Math.sin(la) * Rl * 0.93), 0.05, 0.075, 0.065));
-      }
-    }
-  }
-  return { body: merge(body), glow: merge(glow), H };
-}
-
-function buildFrond() {
-  const blades = [];
-  for (let k = 0; k < 3; k++) {
-    const g = new THREE.PlaneGeometry(0.5, 1, 2, 5).translate(0, 0.5, 0);
-    displace(g, (p) => {
-      const t = p.y, w = Math.sin(Math.min(t * 1.15 + 0.12, 1) * Math.PI) * 0.9 + 0.1, bend = t * 1.3;
-      p.x *= w;
-      const fold = Math.abs(p.x) * 0.45;
-      p.y = Math.sin(bend) * 1.05 + fold * 0.5;
-      p.z = (1 - Math.cos(bend)) * 1.05 + 0.04;
-    });
-    paint(g, (p, n, c) => { const t = clamp(p.z * 0.9 + p.y * 0.35, 0, 1); c.setRGB(0.3 + t, 0.3 + t, 0.3 + t); });
-    blades.push(g.rotateY(k * TAU / 3 + 0.3));
-  }
-  return merge(blades);
-}
-
-function buildLantern() {
-  const stalk = [], bulb = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3, lean = 0.38;
-    stalk.push(new THREE.CylinderGeometry(0.022, 0.05, 0.75, 5).translate(0, 0.375, 0).rotateX(lean).rotateY(a));
-    const b = new THREE.SphereGeometry(0.2, 12, 9);
-    displace(b, (p) => { const an = Math.atan2(p.z, p.x), f = 1 + 0.12 * Math.cos(3 * an); p.x *= f; p.z *= f; p.y *= 1.3; });
-    bulb.push(b.translate(0, 0.75 * Math.cos(lean) + 0.14, 0.75 * Math.sin(lean) + 0.03).rotateY(a));
-  }
-  stalk.push(new THREE.SphereGeometry(0.3, 8, 5).scale(1, 0.25, 1));
-  return { stalk: merge(stalk), bulb: merge(bulb) };
-}
-
-function buildSunbowl() {
-  const pts = [];
-  for (let k = 0; k <= 9; k++) { const r = 0.03 + 0.72 * k / 9; pts.push(new THREE.Vector2(r, r * r * 0.85)); }
-  const dish = paint(new THREE.LatheGeometry(pts, 20), (p, n, c) => {
-    const r = Math.hypot(p.x, p.z) / 0.75;
-    c.setRGB(lerp(1.0, 0.75, r * r), lerp(0.82, 0.3, r * r), lerp(0.5, 0.32, r * r));
-  });
-  const focus = flat(new THREE.SphereGeometry(0.085, 8, 6).translate(0, 0.29, 0), 0.2, 0.05, 0.04);
-  const pin = flat(new THREE.CylinderGeometry(0.012, 0.012, 0.29, 4).translate(0, 0.145, 0), 0.2, 0.05, 0.04);
-  const stalk = new THREE.CylinderGeometry(0.03, 0.06, 1.2, 5).translate(0, 0.6, 0);
-  return { dish: merge([dish, focus, pin]), stalk };
-}
-
-function buildRootling(rng) {
-  const parts = [];
-  const stalk = new THREE.CylinderGeometry(0.05, 0.15, 4, 6, 6).translate(0, 2, 0);
-  displace(stalk, (p) => { p.x += Math.sin(p.y * 0.8) * 0.12; });
-  parts.push(flat(stalk, 0.11, 0.09, 0.1));
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3;
-    parts.push(shelfLobe(0.95, rng).translate(Math.cos(a) * 0.75, 3.05, Math.sin(a) * 0.75));
-  }
-  // the giveaway: a collapsed Drifter bladder still crowning the stalk
-  const bag = new THREE.SphereGeometry(0.55, 12, 9);
-  displace(bag, (p) => {
-    const a = Math.atan2(p.z, p.x), w = 1 + 0.12 * Math.sin(a * 9 + p.y * 7) + 0.06 * Math.cos(3 * a);
-    p.x *= w; p.z *= w; p.y *= 0.5;
-  });
-  parts.push(paint(bag.translate(0.12, 4.12, 0), (p, n, c) => {
-    if (n.y > 0.4) c.setRGB(0.07, 0.03, 0.09); else c.setRGB(0.5, 0.26, 0.15);
-  }));
-  for (let k = 0; k < 3; k++) {
-    const a = k * TAU / 3 + 0.5;
-    const t = new THREE.CylinderGeometry(0.02, 0.008, 1.6, 4).translate(0.12 + Math.cos(a) * 0.4, 3.3, Math.sin(a) * 0.4);
-    parts.push(flat(t, 0.45, 0.3, 0.22));
-  }
-  return merge(parts);
-}
 
 export class Flora {
   constructor(ctx) {
@@ -157,7 +31,7 @@ export class Flora {
     const inClearing = (x, z, pad = 0) => this.clearings.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + pad);
 
     // --- Spires
-    const variants = [buildSpire(rng), buildSpire(rng), buildSpire(rng)];
+    const seeds = [101, 202, 303], variants = seeds.map((sd) => ({ hi: buildSpire(sd, true), lo: buildSpire(sd, false) }));
     const placed = [[], [], []];
     for (let n = 0; n < 9000 && this.trunks.length < 150; n++) {
       const a = rng() * TAU, d = Math.sqrt(rng()) * 345, x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -167,22 +41,21 @@ export class Flora {
       const v = Math.floor(rng() * 3), s = 0.72 + rng() * 0.6, y = T.height(x, z) - 0.6;
       placed[v].push({ x, y, z, s, rot: rng() * TAU, sy: s * (0.9 + rng() * 0.25) });
       this.trunks.push({ x, z, r: 2.1 * s });
-      const sp = { x, y, z, s, top: y + variants[v].H * 0.45 * s };
+      const sp = { x, y, z, s, top: y + variants[v].lo.H * 0.45 * s };
       this.spires.push(sp);
       if (d < 265) ctx.entities.push({ species: 'spire', position: new V3(x, y + 1, z), height: 34 * s, radius: 3.2 * s, range: 150, tags: () => [] });
     }
-    const spireMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    // Near trees get the detailed model, the rest a light one; see updateLOD().
+    const trunkMat = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { mode: 'grain', scale: 1.1, bump: 0.05, dark: 0.55, fade: 80 });
+    const canopyMat = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { mode: 'shelf', scale: 1, bump: 0.06, dark: 0.5, fade: 110 });
     this.podMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    variants.forEach((v, i) => {
-      const body = new THREE.InstancedMesh(v.body, spireMat, placed[i].length);
-      const pods = new THREE.InstancedMesh(v.glow, this.podMat, placed[i].length);
-      placed[i].forEach((p, j) => {
-        _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, p.rot), _s.set(p.s, p.sy, p.s));
-        body.setMatrixAt(j, _m); pods.setMatrixAt(j, _m);
-      });
-      body.castShadow = true; body.receiveShadow = true;
-      scene.add(body, pods);
+    this.spireSets = variants.map((vr, i) => {
+      const items = placed[i].map((pl) => ({ x: pl.x, z: pl.z, m: new THREE.Matrix4().compose(_p.set(pl.x, pl.y, pl.z), _q.setFromAxisAngle(UP, pl.rot), _s.set(pl.s, pl.sy, pl.s)) }));
+      const mk = (g, mat, shadow) => { const m = new THREE.InstancedMesh(g, mat, Math.max(items.length, 1)); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; scene.add(m); return m; };
+      const set = (d) => [mk(d.trunk, trunkMat, true), mk(d.canopy, canopyMat, true), mk(d.glow, this.podMat, false)];
+      return { items, hi: set(vr.hi), lo: set(vr.lo) };
     });
+    this.lodT = 0; this.updateLOD(0, 6);
 
     // --- Rootlings in the light gaps
     const rootGeo = buildRootling(rng), roots = [];
@@ -199,10 +72,10 @@ export class Flora {
       }
     }
     this.rootlings = roots;
-    const rootMesh = new THREE.InstancedMesh(rootGeo, spireMat, roots.length);
-    roots.forEach((p, j) => rootMesh.setMatrixAt(j, _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, rng() * TAU), _s.setScalar(p.s))));
-    rootMesh.castShadow = true; rootMesh.receiveShadow = true;
-    scene.add(rootMesh);
+    const rootStalk = new THREE.InstancedMesh(rootGeo.stalk, addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { mode: 'grain', scale: 7, bump: 0.012, dark: 0.4, fade: 40 }), roots.length);
+    const rootCap = new THREE.InstancedMesh(rootGeo.canopy, canopyMat, roots.length);
+    roots.forEach((p, j) => { _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, rng() * TAU), _s.setScalar(p.s)); rootStalk.setMatrixAt(j, _m); rootCap.setMatrixAt(j, _m); });
+    for (const m of [rootStalk, rootCap]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
 
     // --- Lantern groves around Spire roots, joined by the Weft
     const veins = [];
@@ -231,9 +104,9 @@ export class Flora {
     for (const L of this.lanterns) for (const M of this.lanterns) {
       if (L !== M && Math.hypot(L.x - M.x, L.z - M.z) < 17) L.nb.push(M.idx);
     }
-    const lg = buildLantern(), nL = this.lanterns.length;
-    const stalks = new THREE.InstancedMesh(lg.stalk, new THREE.MeshStandardMaterial({ color: new THREE.Color(0.34, 0.32, 0.27), roughness: 0.8 }), nL);
-    this.bulbs = new THREE.InstancedMesh(lg.bulb, new THREE.MeshBasicMaterial({ color: 0xffffff }), nL);
+    const lg = buildLantern(rng), nL = this.lanterns.length;
+    const stalks = new THREE.InstancedMesh(lg.stalk, addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { mode: 'grain', scale: 30, bump: 0.003, dark: 0.35, fade: 25 }), nL);
+    this.bulbs = new THREE.InstancedMesh(lg.bulb, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), nL);
     this.bulbs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nL * 3), 3);
     this.lanterns.forEach((L, j) => {
       _m.compose(_p.set(L.x, L.y - 0.03, L.z), _q.setFromAxisAngle(UP, L.ph), _s.setScalar(L.s));
@@ -282,7 +155,7 @@ export class Flora {
       this.flitSwarms.push({ sw, ent });
     }
     const nB = this.bowls.length;
-    const bowlStalks = new THREE.InstancedMesh(sb.stalk, new THREE.MeshStandardMaterial({ color: new THREE.Color(0.11, 0.07, 0.13), roughness: 0.8 }), nB);
+    const bowlStalks = new THREE.InstancedMesh(sb.stalk, new THREE.MeshStandardMaterial({ color: new THREE.Color(0.11, 0.07, 0.13), roughness: 0.8, side: THREE.DoubleSide }), nB);
     this.dishes = new THREE.InstancedMesh(sb.dish, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.22, metalness: 0.35 }), nB);
     this.bowls.forEach((B, j) => bowlStalks.setMatrixAt(j, _m.compose(_p.set(B.x, B.y, B.z), _q.identity(), _s.setScalar(B.s))));
     this.dishes.castShadow = true;
@@ -297,7 +170,7 @@ export class Flora {
       if (rng() > k * k * 1.6 + 0.12 || !T.dry(x, z, 0.3) || Math.hypot(x, z) < 3) continue;
       fr.push({ x, z, s: rng() < 0.45 ? 0.18 + rng() * 0.3 : 0.5 + rng() * rng() * 1.7, k });
     }
-    const frondMat = addSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }), ctx.time, { amp: 0.07, freq: 1.4 });
+    const frondMat = addDetail(addSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }), ctx.time, { amp: 0.07, freq: 1.4 }), { mode: 'leaf', scale: 1, bump: 0.02, dark: 0.7, fade: 45 });
     const fronds = new THREE.InstancedMesh(frondGeo, frondMat, fr.length);
     const col = new THREE.Color();
     fr.forEach((f, j) => {
@@ -307,6 +180,22 @@ export class Flora {
     });
     fronds.receiveShadow = true;
     scene.add(fronds);
+
+    // fiddlehead coils and trumpet clusters, for variety underfoot
+    const extraMat = addSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 }), ctx.time, { amp: 0.03, freq: 1.1 });
+    for (const [geo, count, sMin, sMax, pal] of [[buildCoil(), 900, 0.5, 1.7, [[0.10, 0.20, 0.16], [0.22, 0.07, 0.24], [0.16, 0.10, 0.05]]], [buildTrumpets(), 450, 0.5, 1.6, [[0.30, 0.07, 0.16], [0.07, 0.16, 0.22], [0.26, 0.16, 0.05]]]]) {
+      const mesh = new THREE.InstancedMesh(geo, extraMat, count);
+      let j = 0;
+      for (let n = 0; n < 40000 && j < count; n++) {
+        const a2 = rng() * TAU, d = Math.sqrt(rng()) * 290, x = Math.cos(a2) * d, z = Math.sin(a2) * d;
+        if (!T.dry(x, z, 0.4) || d < 4 || dens.fbm(x * 0.03 + 40, z * 0.03, 2) < (geo === mesh.geometry && count === 900 ? 0.0 : 0.1)) continue;
+        const sc = sMin + rng() * (sMax - sMin), h = pal[Math.floor(rng() * pal.length)], vv = 0.7 + rng() * 0.8;
+        mesh.setMatrixAt(j, _m.compose(_p.set(x, T.height(x, z) - 0.03, z), _q.setFromAxisAngle(UP, rng() * TAU), _s.setScalar(sc)));
+        mesh.setColorAt(j++, col.setRGB(h[0] * vv, h[1] * vv, h[2] * vv));
+      }
+      mesh.count = j; mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
 
     // glow-tipped reeds along the waterline
     const reed = new THREE.CylinderGeometry(0.01, 0.028, 1, 4, 4).translate(0, 0.5, 0);
@@ -328,9 +217,8 @@ export class Flora {
     scene.add(reeds, tips);
 
     // boulders
-    const rockGeo = new THREE.IcosahedronGeometry(1, 1), rn = new Simplex2(5);
-    displace(rockGeo, (p) => { const f = 1 + 0.3 * rn.noise(p.x * 1.3 + p.y, p.z * 1.3 - p.y); p.multiplyScalar(f); p.y *= 0.62; });
-    const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color(0.16, 0.14, 0.14), roughness: 0.95, flatShading: true }), 170);
+    const rockGeo = buildRock(new Simplex2(5));
+    const rocks = new THREE.InstancedMesh(rockGeo, addDetail(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.2, 0.17, 0.17), roughness: 0.95 }), { mode: 'pores', scale: 5, bump: 0.03, dark: 0.55, fade: 50 }), 170);
     for (let j = 0; j < 170; j++) {
       const a = rng() * TAU, d = 16 + Math.sqrt(rng()) * 280, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.3 + rng() * rng() * 3.2;
       rocks.setMatrixAt(j, _m.compose(_p.set(x, T.height(x, z) - 0.1 * s, z), _q.setFromEuler(_e.set(rng(), rng() * TAU, rng())), _s.setScalar(s)));
@@ -346,6 +234,22 @@ export class Flora {
       if (mag < 0.5) return;
       for (const L of this.lanterns) if (Math.hypot(L.x - pos.x, L.z - pos.z) < 32) this.flareAt(L.idx, 'colossus');
     });
+  }
+
+  // Swap Spires between detailed and light models by distance from the player.
+  updateLOD(dt, pz = null) {
+    this.lodT -= dt;
+    if (this.lodT > 0) return;
+    this.lodT = 0.4;
+    const P = this.ctx.player ? this.ctx.player.pos : { x: 0, z: pz };
+    for (const set of this.spireSets) {
+      let nh = 0, nl = 0;
+      for (const it of set.items) {
+        if (Math.hypot(it.x - P.x, it.z - P.z) < 62) { for (const m of set.hi) m.setMatrixAt(nh, it.m); nh++; } else { for (const m of set.lo) m.setMatrixAt(nl, it.m); nl++; }
+      }
+      for (const m of set.hi) { m.count = nh; m.instanceMatrix.needsUpdate = true; }
+      for (const m of set.lo) { m.count = nl; m.instanceMatrix.needsUpdate = true; }
+    }
   }
 
   // Push a walker out of trunks and boulders.
@@ -377,6 +281,7 @@ export class Flora {
 
   update(dt, t) {
     this.clock += dt;
+    this.updateLOD(dt);
     const s = this.ctx.sky.state, glow = s.glow, P = this.ctx.player.pos;
 
     for (let i = this.queue.length - 1; i >= 0; i--) {
