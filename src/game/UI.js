@@ -47,7 +47,11 @@ export class UI {
 
     $('#begin').addEventListener('click', () => this.begin());
     $('#close').addEventListener('click', () => this.toggleCodex(false));
-    $('#reset').addEventListener('click', () => { if (confirm('Erase all recorded notes?')) { ctx.codex.reset(); this.renderCodex(); } });
+    $('#reset').addEventListener('click', (e) => {     // two clicks instead of a dialog (dialogs are blocked in embedded frames)
+      const b = e.currentTarget;
+      if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Reset survey'; ctx.codex.reset(); this.renderCodex(); }
+      else { b.dataset.armed = '1'; b.textContent = 'Erase all notes?'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset survey'; }, 3000); }
+    });
     this.codexEl.addEventListener('click', (e) => {
       const tab = e.target.closest('[data-tab]'), sp = e.target.closest('[data-sp]');
       if (tab) { this.tab = tab.dataset.tab; this.renderCodex(); }

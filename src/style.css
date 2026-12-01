@@ -1,4 +1,4 @@
-:root { --ink: #d9f2ee; --dim: #7fa39f; --glass: rgba(6, 14, 18, 0.72); --line: rgba(160, 255, 235, 0.18); }
+:root { color-scheme: dark; --ink: #d9f2ee; --dim: #7fa39f; --glass: rgba(6, 14, 18, 0.72); --line: rgba(160, 255, 235, 0.18); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #020608; color: var(--ink);
   font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
